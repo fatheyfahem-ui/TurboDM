@@ -1,0 +1,51 @@
+# يبني TurboDM.exe تلقائياً على GitHub (ويندوز) وينشر الإصدار
+# - Actions ← Build TurboDM ← Run workflow : يبني ويعطيك ملف exe للتنزيل
+# - رفع tag مثل v1.3.0 : يبني وينشر Release فيه ملفي التحديث (-win و -src)
+name: Build TurboDM
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build exe
+        run: >
+          pyinstaller --noconfirm --windowed --name TurboDM --icon app.ico
+          --collect-submodules yt_dlp --collect-all yt_dlp_ejs --collect-binaries imageio_ffmpeg
+          main.py
+
+      - name: Smoke test
+        run: python -c "import turbodm.ui, turbodm.media, turbodm.updater; print('ok')"
+
+      - name: Package
+        run: python tools/make_release.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TurboDM-windows
+          path: release/*-win.zip
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*.zip
+          generate_release_notes: true

@@ -1,0 +1,45 @@
+<!doctype html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8">
+<style>
+  body { font-family: "Segoe UI", Tahoma, sans-serif; width: 300px; margin: 0; padding: 14px; background: #f6f8fb; color: #1d2733; }
+  h3 { margin: 0 0 10px; color: #1f7ae0; font-size: 16px; }
+  .row { display: flex; justify-content: space-between; align-items: center; margin: 10px 0; }
+  .status { font-size: 13px; padding: 6px 8px; border-radius: 6px; background: #fff; border: 1px solid #dfe5ee; }
+  label { font-size: 13px; }
+  textarea, input[type=number] { width: 100%; box-sizing: border-box; border: 1px solid #c9d3e0; border-radius: 6px; padding: 6px; font-size: 12px; direction: ltr; }
+  textarea { height: 70px; resize: vertical; }
+  button { width: 100%; padding: 8px; margin-top: 10px; background: #1f7ae0; color: #fff; border: 0; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  .switch { position: relative; width: 42px; height: 22px; }
+  .switch input { display: none; }
+  .slider { position: absolute; inset: 0; background: #c9d3e0; border-radius: 22px; cursor: pointer; transition: .2s; }
+  .slider:before { content: ""; position: absolute; width: 16px; height: 16px; right: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+  input:checked + .slider { background: #1f7ae0; }
+  input:checked + .slider:before { transform: translateX(-20px); }
+  small { color: #6b7a8c; }
+</style>
+</head>
+<body>
+  <h3>TurboDM</h3>
+  <div class="status" id="status">جاري الفحص...</div>
+  <button id="video">🎬 تحميل فيديو هذه الصفحة</button>
+  <div class="row">
+    <label>التقاط التحميلات تلقائياً</label>
+    <label class="switch"><input type="checkbox" id="enabled"><span class="slider"></span></label>
+  </div>
+  <div class="row">
+    <label>زر التحميل فوق الفيديوهات</label>
+    <label class="switch"><input type="checkbox" id="videoButton"><span class="slider"></span></label>
+  </div>
+  <label>الامتدادات:</label>
+  <textarea id="exts"></textarea>
+  <div class="row"><label>أقل حجم للالتقاط (MB):</label></div>
+  <input type="number" id="minSize" min="0" step="1">
+  <div class="row"><label>المنفذ:</label></div>
+  <input type="number" id="port" min="1024" max="65535">
+  <button id="save">حفظ</button>
+  <p><small>زر يمين على أي رابط ← "تحميل بواسطة TurboDM"</small></p>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,107 @@
+// TurboDM: زر "تحميل هذا الفيديو" يظهر فوق أي فيديو في الصفحة (مثل IDM)
+(() => {
+  if (window.__turboDmInjected) return;
+  window.__turboDmInjected = true;
+
+  const MIN_W = 220, MIN_H = 120;
+  let enabled = true;
+  try {
+    chrome.storage.local.get({ videoButton: true }, c => { enabled = c.videoButton; });
+    chrome.storage.onChanged.addListener(ch => {
+      if (ch.videoButton) { enabled = ch.videoButton.newValue; if (!enabled) hide(); }
+    });
+  } catch (e) {}
+
+  // الزر داخل Shadow DOM حتى لا تؤثر عليه تنسيقات الموقع
+  const host = document.createElement("div");
+  host.style.cssText = "all:initial;position:fixed;z-index:2147483647;display:none;top:0;left:0;";
+  const root = host.attachShadow({ mode: "closed" });
+  root.innerHTML = `
+    <style>
+      button{all:unset;display:flex;align-items:center;gap:6px;cursor:pointer;
+        font:600 13px "Segoe UI",Tahoma,sans-serif;color:#fff;direction:rtl;
+        background:linear-gradient(#3a95ff,#0f5bb5);padding:6px 11px;border-radius:8px;
+        box-shadow:0 2px 8px rgba(0,0,0,.35);opacity:.93;transition:opacity .15s,transform .15s}
+      button:hover{opacity:1;transform:scale(1.04)}
+      svg{width:15px;height:15px}
+      .x{margin-inline-start:4px;opacity:.7;font-weight:400;padding:0 3px}
+      .x:hover{opacity:1}
+    </style>
+    <button id="b" title="TurboDM">
+      <svg viewBox="0 0 24 24" fill="#fff"><path d="M10 3h4v8h4l-6 7-6-7h4z"/><rect x="5" y="19.5" width="14" height="2" rx="1"/></svg>
+      <span id="t">تحميل هذا الفيديو</span><span class="x" id="x" title="إخفاء">✕</span>
+    </button>`;
+  const btn = root.getElementById("b");
+  const label = root.getElementById("t");
+  (document.documentElement || document.body).appendChild(host);
+
+  let current = null, hideTimer = null;
+  const dismissed = new WeakSet();
+
+  function videoSrc(v) {
+    const s = v.currentSrc || v.src || (v.querySelector("source") || {}).src || "";
+    return /^https?:/i.test(s) ? s : "";
+  }
+
+  function place(v) {
+    const r = v.getBoundingClientRect();
+    if (r.width < MIN_W || r.height < MIN_H || r.bottom < 0 || r.top > innerHeight) return hide();
+    host.style.display = "block";
+    const bw = host.offsetWidth || 150;
+    host.style.top = Math.max(4, r.top + 10) + "px";
+    host.style.left = Math.min(innerWidth - bw - 8, Math.max(4, r.right - bw - 10)) + "px";
+  }
+
+  function show(v) {
+    if (!enabled || dismissed.has(v)) return;
+    clearTimeout(hideTimer);
+    current = v;
+    label.textContent = "تحميل هذا الفيديو";
+    place(v);
+  }
+
+  function hide() { host.style.display = "none"; current = null; }
+  function hideSoon() { clearTimeout(hideTimer); hideTimer = setTimeout(hide, 2500); }
+
+  // نراقب حركة الماوس فوق أي فيديو (حتى لو مغطى بطبقات تحكم الموقع)
+  document.addEventListener("mousemove", e => {
+    if (!enabled) return;
+    const vids = document.getElementsByTagName("video");
+    for (const v of vids) {
+      const r = v.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+        if (current !== v) show(v); else { clearTimeout(hideTimer); place(v); }
+        return;
+      }
+    }
+    if (current) hideSoon();
+  }, { passive: true, capture: true });
+
+  addEventListener("scroll", () => current && place(current), { passive: true, capture: true });
+  addEventListener("resize", () => current && place(current), { passive: true });
+  host.addEventListener("mouseenter", () => clearTimeout(hideTimer));
+
+  root.getElementById("x").addEventListener("click", e => {
+    e.stopPropagation();
+    if (current) dismissed.add(current);
+    hide();
+  });
+
+  btn.addEventListener("click", async e => {
+    e.preventDefault(); e.stopPropagation();
+    if (!current) return;
+    label.textContent = "جاري الإرسال...";
+    try {
+      const res = await chrome.runtime.sendMessage({
+        type: "video-button",
+        pageUrl: location.href,
+        src: videoSrc(current),
+        title: document.title
+      });
+      label.textContent = res && res.ok ? "✔ أُرسل إلى TurboDM" : (res && res.msg) || "✘ تعذّر الإرسال";
+    } catch (err) {
+      label.textContent = "✘ أعد تحميل الصفحة";
+    }
+    setTimeout(() => current && (label.textContent = "تحميل هذا الفيديو"), 2500);
+  });
+})();
