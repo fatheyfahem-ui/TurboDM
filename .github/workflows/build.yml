@@ -5,6 +5,11 @@ name: Build TurboDM
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "نشر Release بالنسخة المكتوبة في turbodm/__init__.py"
+        type: boolean
+        default: true
   push:
     tags: ["v*"]
 
@@ -38,14 +43,22 @@ jobs:
       - name: Package
         run: python tools/make_release.py
 
+      - name: Read version
+        id: ver
+        shell: bash
+        run: echo "v=$(python -c 'from turbodm import __version__ as v; print(v)')" >> "$GITHUB_OUTPUT"
+
       - uses: actions/upload-artifact@v4
         with:
           name: TurboDM-windows
           path: release/*-win.zip
 
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ steps.ver.outputs.v }}
+          name: TurboDM ${{ steps.ver.outputs.v }}
+          target_commitish: ${{ github.sha }}
           files: release/*.zip
           generate_release_notes: true
