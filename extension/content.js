@@ -16,8 +16,15 @@
   const host = document.createElement("div");
   host.style.cssText = "all:initial;position:fixed;z-index:2147483647;display:none;top:0;left:0;";
   const root = host.attachShadow({ mode: "closed" });
-  root.innerHTML = `
-    <style>
+  // بناء الزر بدون innerHTML: يوتيوب يفرض Trusted Types ويمنع innerHTML
+  const el = (tag, attrs = {}, text) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (text) e.textContent = text;
+    return e;
+  };
+  const style = el("style");
+  style.textContent = `
       button{all:unset;display:flex;align-items:center;gap:6px;cursor:pointer;
         font:600 13px "Segoe UI",Tahoma,sans-serif;color:#fff;direction:rtl;
         background:linear-gradient(#3a95ff,#0f5bb5);padding:6px 11px;border-radius:8px;
@@ -25,15 +32,29 @@
       button:hover{opacity:1;transform:scale(1.04)}
       svg{width:15px;height:15px}
       .x{margin-inline-start:4px;opacity:.7;font-weight:400;padding:0 3px}
-      .x:hover{opacity:1}
-    </style>
-    <button id="b" title="TurboDM">
-      <svg viewBox="0 0 24 24" fill="#fff"><path d="M10 3h4v8h4l-6 7-6-7h4z"/><rect x="5" y="19.5" width="14" height="2" rx="1"/></svg>
-      <span id="t">تحميل هذا الفيديو</span><span class="x" id="x" title="إخفاء">✕</span>
-    </button>`;
+      .x:hover{opacity:1}`;
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "#fff");
+  const path = document.createElementNS(NS, "path");
+  path.setAttribute("d", "M10 3h4v8h4l-6 7-6-7h4z");
+  const bar = document.createElementNS(NS, "rect");
+  for (const [k, v] of Object.entries({ x: 5, y: 19.5, width: 14, height: 2, rx: 1 })) bar.setAttribute(k, v);
+  svg.append(path, bar);
+  const btnEl = el("button", { id: "b", title: "TurboDM" });
+  btnEl.append(svg, el("span", { id: "t" }, "تحميل هذا الفيديو"), el("span", { class: "x", id: "x", title: "إخفاء" }, "✕"));
+  root.append(style, btnEl);
   const btn = root.getElementById("b");
   const label = root.getElementById("t");
   (document.documentElement || document.body).appendChild(host);
+
+  // في وضع ملء الشاشة لا يظهر إلا ما بداخل العنصر المكبَّر → ننقل الزر داخله
+  document.addEventListener("fullscreenchange", () => {
+    const fs = document.fullscreenElement;
+    const parent = fs && fs.tagName !== "VIDEO" ? fs : (document.documentElement || document.body);
+    if (host.parentNode !== parent) parent.appendChild(host);
+  }, true);
 
   let current = null, hideTimer = null;
   const dismissed = new WeakSet();
@@ -54,6 +75,7 @@
 
   function show(v) {
     if (!enabled || dismissed.has(v)) return;
+    if (!host.isConnected) (document.fullscreenElement || document.documentElement).appendChild(host);
     clearTimeout(hideTimer);
     current = v;
     label.textContent = "تحميل هذا الفيديو";
