@@ -29,18 +29,37 @@ async function cookiesFor(url) {
   } catch (e) { return ""; }
 }
 
-async function sendToApp(port, { url, filename = "", referrer = "", size = -1 }) {
+const MEDIA_HOSTS = /(^|\.)(youtube\.com|youtu\.be|facebook\.com|instagram\.com|tiktok\.com|x\.com|twitter\.com|vimeo\.com|dailymotion\.com)$/i;
+
+// يرجع {ok, why} بدل true/false حتى نعرف سبب الفشل بالضبط
+async function postToApp(port, { url, filename = "", referrer = "", size = -1 }) {
+  let host = "";
+  try { host = new URL(url).hostname; } catch (e) {}
   const body = {
     url, filename, referrer, size,
-    cookies: await cookiesFor(url),
+    // مواقع الفيديو لا تحتاج كوكيز (والبرنامج يستخرج الفيديو بنفسه)
+    cookies: MEDIA_HOSTS.test(host) ? "" : await cookiesFor(url),
     userAgent: navigator.userAgent
   };
-  const r = await fetch(base(port) + "/add", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-TurboDM": "1" },
-    body: JSON.stringify(body)
-  });
-  return r.ok;
+  try {
+    const r = await fetch(base(port) + "/add", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-TurboDM": "1" },
+      body: JSON.stringify(body)
+    });
+    if (r.ok) return { ok: true };
+    let detail = "";
+    try { detail = (await r.json()).error || ""; } catch (e) {}
+    return { ok: false, why: `HTTP ${r.status} ${detail}`.trim() };
+  } catch (e) {
+    return { ok: false, why: String(e && e.message || e) };
+  }
+}
+
+async function sendToApp(port, info) {
+  const res = await postToApp(port, info);
+  if (!res.ok) console.warn("TurboDM:", res.why);
+  return res.ok;
 }
 
 function extOf(name) {
@@ -97,12 +116,12 @@ async function handleVideoButton(msg) {
   const c = await cfg();
   if (!(await appAlive(c.port))) return { ok: false, msg: "✘ افتح برنامج TurboDM أولاً" };
   // فيديو مباشر (mp4...) → نرسل رابطه. فيديو blob (يوتيوب وغيره) → نرسل الصفحة ليستخرجه البرنامج
-  const direct = msg.src && !/^blob:/i.test(msg.src);
-  const ok = await sendToApp(c.port, {
+  const direct = msg.src && /^https?:/i.test(msg.src) && !/googlevideo\.com|fbcdn\.net|cdninstagram/i.test(msg.src);
+  const res = await postToApp(c.port, {
     url: direct ? msg.src : msg.pageUrl,
     referrer: msg.pageUrl
-  }).catch(() => false);
-  return { ok, msg: ok ? "" : "✘ تعذّر الإرسال" };
+  });
+  return res.ok ? { ok: true } : { ok: false, msg: "✘ " + (res.why || "تعذّر الإرسال").slice(0, 60) };
 }
 
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {

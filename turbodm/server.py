@@ -6,10 +6,28 @@
 from __future__ import annotations
 
 import json
+import os
 import threading
+import time
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 VERSION = "1.0"
+
+
+LOG_PATH = None
+
+
+def _log(msg: str):
+    if not LOG_PATH:
+        return
+    try:
+        if os.path.exists(LOG_PATH) and os.path.getsize(LOG_PATH) > 512 * 1024:
+            os.replace(LOG_PATH, LOG_PATH + ".old")
+        with open(LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + msg + "\n")
+    except Exception:
+        pass
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -17,6 +35,9 @@ class _Handler(BaseHTTPRequestHandler):
 
     def log_message(self, *a):
         pass
+
+    def handle_error_safe(self, e):
+        _log("ERROR " + "".join(traceback.format_exception(e))[-1500:])
 
     def _send(self, code: int, obj: dict):
         body = json.dumps(obj).encode()
@@ -27,7 +48,10 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _authorized(self) -> bool:
-        return self.headers.get("X-TurboDM") == "1"
+        ok = self.headers.get("X-TurboDM") == "1"
+        if not ok:
+            _log(f"rejected {self.command} {self.path} (no X-TurboDM header)")
+        return ok
 
     def do_OPTIONS(self):          # لا نسمح بـ CORS لصفحات الويب
         self.send_response(403)
@@ -62,9 +86,14 @@ class _Handler(BaseHTTPRequestHandler):
                         "size": int(d.get("size") or -1),
                     })
                     ok += 1
+            _log(f"POST /add ok={ok} url={str(items[0].get('url', ''))[:120] if items else ''}")
             self._send(200, {"accepted": ok})
         except Exception as e:
-            self._send(400, {"error": str(e)})
+            self.handle_error_safe(e)
+            try:
+                self._send(400, {"error": f"{type(e).__name__}: {e}"[:200]})
+            except Exception:
+                pass
 
 
 class BrowserBridge:
@@ -74,6 +103,12 @@ class BrowserBridge:
         self.httpd: ThreadingHTTPServer | None = None
 
     def start(self) -> bool:
+        global LOG_PATH
+        try:
+            from .manager import app_data_dir
+            LOG_PATH = os.path.join(app_data_dir(), "bridge.log")
+        except Exception:
+            pass
         try:
             self.httpd = ThreadingHTTPServer(("127.0.0.1", self.port), _Handler)
         except OSError:

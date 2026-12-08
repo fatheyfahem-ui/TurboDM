@@ -120,10 +120,11 @@
         src: videoSrc(current),
         title: document.title
       });
-      label.textContent = res && res.ok ? "✔ أُرسل إلى TurboDM" : (res && res.msg) || "✘ تعذّر الإرسال";
+      label.textContent = res && res.ok ? "✔ أُرسل إلى TurboDM"
+        : (res && res.msg) || "✘ لا رد من الإضافة — أعد تحميل الصفحة";
     } catch (err) {
       label.textContent = "✘ أعد تحميل الصفحة";
     }
-    setTimeout(() => current && (label.textContent = "تحميل هذا الفيديو"), 2500);
+    setTimeout(() => current && (label.textContent = "تحميل هذا الفيديو"), 6000);
   });
 })();
