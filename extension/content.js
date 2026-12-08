@@ -113,18 +113,34 @@
     e.preventDefault(); e.stopPropagation();
     if (!current) return;
     label.textContent = "جاري الإرسال...";
+    const done = text => {
+      label.textContent = text;
+      setTimeout(() => current && (label.textContent = "تحميل هذا الفيديو"), 6000);
+    };
+    let port, acked = false, finished = false;
     try {
-      const res = await chrome.runtime.sendMessage({
-        type: "video-button",
-        pageUrl: location.href,
-        src: videoSrc(current),
-        title: document.title
-      });
-      label.textContent = res && res.ok ? "✔ أُرسل إلى TurboDM"
-        : (res && res.msg) || "✘ لا رد من الإضافة — أعد تحميل الصفحة";
+      port = chrome.runtime.connect({ name: "tdm-video" });
     } catch (err) {
-      label.textContent = "✘ أعد تحميل الصفحة";
+      return done("✘ الإضافة اتحدثت — أعد تحميل الصفحة (F5)");
     }
-    setTimeout(() => current && (label.textContent = "تحميل هذا الفيديو"), 6000);
+    const timer = setTimeout(() => {
+      if (!finished) { finished = true; try { port.disconnect(); } catch (e) {} done(acked ? "✘ البرنامج لم يرد" : "✘ الإضافة لا تستجيب — أعد تشغيل Chrome"); }
+    }, 15000);
+    port.onMessage.addListener(m => {
+      if (m.stage === "ack") { acked = true; return; }
+      if (m.stage === "done" && !finished) {
+        finished = true; clearTimeout(timer);
+        try { port.disconnect(); } catch (e) {}
+        done(m.ok ? "✔ أُرسل إلى TurboDM" : (m.msg || "✘ تعذّر الإرسال"));
+      }
+    });
+    port.onDisconnect.addListener(() => {
+      if (finished) return;
+      finished = true; clearTimeout(timer);
+      const why = (chrome.runtime.lastError && chrome.runtime.lastError.message) || "";
+      done("✘ انقطع الاتصال بالإضافة" + (why ? ": " + why.slice(0, 50) : " — أعد تحميل الصفحة"));
+    });
+    port.postMessage({ type: "video-button", pageUrl: location.href, src: videoSrc(current), title: document.title });
+
   });
 })();

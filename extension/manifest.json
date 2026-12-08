@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TurboDM - التقاط التحميلات",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "يرسل روابط التحميل إلى برنامج TurboDM لتحميلها بسرعة أعلى مع الإيقاف والاستكمال",
   "permissions": [
     "downloads",

@@ -124,6 +124,23 @@ async function handleVideoButton(msg) {
   return res.ok ? { ok: true } : { ok: false, msg: "✘ " + (res.why || "تعذّر الإرسال").slice(0, 60) };
 }
 
+// اتصال دائم (port) بدل sendMessage: يبقي الـ service worker مستيقظاً لحين انتهاء الإرسال
+// ويرجع سبب أي فشل بدقة
+chrome.runtime.onConnect.addListener(port => {
+  if (port.name !== "tdm-video") return;
+  port.onMessage.addListener(async msg => {
+    const post = m => { try { port.postMessage(m); } catch (e) {} };
+    post({ stage: "ack" });
+    let res;
+    try {
+      res = await handleVideoButton(msg);
+    } catch (e) {
+      res = { ok: false, msg: "✘ خطأ في الإضافة: " + String(e && e.message || e).slice(0, 60) };
+    }
+    post({ stage: "done", ...res });
+  });
+});
+
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   if (msg && msg.type === "page-video") { sendPageVideo(msg.url).then(reply); return true; }
   if (msg && msg.type === "video-button") { handleVideoButton(msg).then(reply); return true; }
